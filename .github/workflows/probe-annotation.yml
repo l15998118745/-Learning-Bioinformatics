@@ -15,6 +15,13 @@ jobs:
   annotate:
     runs-on: ubuntu-latest
     steps:
+      - name: Check required input
+        run: |
+          test -f heatmap_gene_clusters.csv || {
+            echo "Missing input: heatmap_gene_clusters.csv must be committed at the repository root."
+            exit 1
+          }
+
       - name: Check out repository
         uses: actions/checkout@v4
 
@@ -28,10 +35,6 @@ jobs:
 
       - name: Run probe annotation
         run: |
-          test -f heatmap_gene_clusters.csv || {
-            echo "Missing input: heatmap_gene_clusters.csv must be committed at the repository root."
-            exit 1
-          }
           Rscript "2.探针标号转变为基因名称.R"
 
       - name: Save annotated result
