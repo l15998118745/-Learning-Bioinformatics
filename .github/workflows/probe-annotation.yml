@@ -1,0 +1,43 @@
+name: Annotate probe IDs
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "2.探针标号转变为基因名称.R"
+      - "heatmap_gene_clusters.csv"
+      - ".github/workflows/probe-annotation.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  annotate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up R
+        uses: r-lib/actions/setup-r@v2
+
+      - name: Install Bioconductor dependencies
+        run: |
+          Rscript -e 'install.packages("BiocManager", repos = "https://cloud.r-project.org")'
+          Rscript -e 'BiocManager::install("hgu133plus2.db", ask = FALSE, update = FALSE)'
+
+      - name: Run probe annotation
+        run: |
+          test -f heatmap_gene_clusters.csv || {
+            echo "Missing input: heatmap_gene_clusters.csv must be committed at the repository root."
+            exit 1
+          }
+          Rscript "2.探针标号转变为基因名称.R"
+
+      - name: Save annotated result
+        uses: actions/upload-artifact@v4
+        with:
+          name: annotated-genes
+          path: final_genes.csv
+          if-no-files-found: error
+          retention-days: 14
