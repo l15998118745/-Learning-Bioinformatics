@@ -56,3 +56,6 @@ nrow(final_genes)
 
 # 4. 查看转换后的结果
 head(final_genes)
+
+# 保存结果，供 GitHub Actions 作为运行产物下载
+write.csv(final_genes, "final_genes.csv", row.names = FALSE, na = "")
