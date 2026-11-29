@@ -6,8 +6,8 @@ if (!requireNamespace("GEOquery", quietly = TRUE) ||
   stop("请先安装 GEOquery 和 pheatmap。")
 }
 
-gse <- GEOquery::getGEO("GSE17215", destdir = ".", getGPL = FALSE)
-dat <- GEOquery::exprs(gse[[1]])
+gse <- GEOquery::getGEO("GSE17215", destdir = ".", getGPL = FALSE, returnType = "ExpressionSet")
+dat <- Biobase::exprs(gse[[1]])
 
 # GEO 数据通常已做过背景校正；仅在数据含非正值时进行 log2(x + 1) 转换。
 if (any(dat <= 0, na.rm = TRUE)) {
