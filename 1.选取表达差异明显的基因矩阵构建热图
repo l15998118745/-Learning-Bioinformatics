@@ -1,87 +1,64 @@
+# 从 GEO 下载 GSE17215，选择高变基因绘制热图。
+options(stringsAsFactors = FALSE)
 
-自己写的代码有点乱，而且之后调用麻烦
-#“环境初始化”的标准动作，目的是为了确保你的代码在一个干净、一致的环境中运行。
-rm(list=ls())
-options(stringsAsFactors = F)
-
-
-library(GEOquery)
-gse = getGEO("GSE17215", destdir = ".", getGPL = F)
-dat = exprs(gse[[1]])
-head(dat)
-dat=log2(dat)
-dat[1:4,1:4]
-
-#d_h <-function(dat,group_list){
-  cg=names(tail(sort(apply(dat,1,sd)),1000))
-  library(pheatmap)
-  pheatmap(dat[cg,],show_colnames=F,show_rownames=F)
-  n=t(scale(t(dat[cg,])))
-  n[n>2]=2
-  n[n<-2]=-2
-  n[1:4,1:4]
-  pheatmap(n,show_colnames=F,show_rownames=F)
-  
-  group_list = c(rep("paclitaxel", 3), rep("salinomycin", 3))
-  
-  ac=data.frame(g=group_list)
-  row.names(ac)=colnames(n)
-  pheatmap(n,show_colnames=F,show_rownames=F,annotation = ac)
-  
-#}
-  group_list=group_list[-3]
-  dat=dat[,-3]
-  ac=data.frame(g=group_list)
-  cg=names(tail(sort(apply(dat,1,sd)),1000))
-  n=t(scale(t(dat[cg,])))
-  row.names(ac)=colnames(n)
-  pheatmap(n,show_colnames=F,show_rownames=F,annotation = ac)
-
-AI使用封装函数优化后：
-library(pheatmap)
-library(GEOquery)
-
-# 定义封装函数
-plot_bio_heatmap <- function(dat, group_list, top_n = 1000) {
-  # 1. 筛选高变基因 (基于标准差 sd)
-  cg = names(tail(sort(apply(dat, 1, sd)), top_n))
-  plot_dat = dat[cg, ]
-  
-  # 2. 数据标准化 (Scale) 与 极值截断
-  n = t(scale(t(plot_dat)))
-  n[n > 2] = 2
-  n[n < -2] = -2
-  
-  # 3. 准备分组注释信息
-  ac = data.frame(group = group_list)
-  row.names(ac) = colnames(n)
-  
-  # 4. 绘图
-  pheatmap(n,
-           show_colnames = FALSE,
-           show_rownames = FALSE,
-           annotation_col = ac,
-           main = paste("Top", top_n, "Variable Genes Heatmap"))
+if (!requireNamespace("GEOquery", quietly = TRUE) ||
+    !requireNamespace("pheatmap", quietly = TRUE)) {
+  stop("请先安装 GEOquery 和 pheatmap。")
 }
 
-# --- 实际运行示例 ---
+gse <- GEOquery::getGEO("GSE17215", destdir = ".", getGPL = FALSE)
+dat <- GEOquery::exprs(gse[[1]])
 
-# 数据准备
-gse = getGEO("GSE17215", destdir = ".", getGPL = F)
-dat = exprs(gse[[1]])
-dat = log2(dat + 1) # 加1防止log2(0)报错
+# GEO 数据通常已做过背景校正；仅在数据含非正值时进行 log2(x + 1) 转换。
+if (any(dat <= 0, na.rm = TRUE)) {
+  dat <- log2(dat + 1)
+}
 
-# 初始分组信息
-group_list = c(rep("paclitaxel", 3), rep("salinomycin", 3))
+plot_bio_heatmap <- function(dat, group_list, top_n = 1000, output_file) {
+  if (length(group_list) != ncol(dat)) {
+    stop(sprintf(
+      "分组数量 (%d) 与样本数 (%d) 不一致。",
+      length(group_list), ncol(dat)
+    ))
+  }
 
-# 场景 1: 绘制全样本热图
-plot_bio_heatmap(dat, group_list)
+  gene_sd <- apply(dat, 1, stats::sd, na.rm = TRUE)
+  gene_sd <- gene_sd[is.finite(gene_sd)]
+  selected <- names(tail(sort(gene_sd), min(top_n, length(gene_sd))))
+  scaled <- t(scale(t(dat[selected, , drop = FALSE])))
+  scaled[scaled > 2] <- 2
+  scaled[scaled < -2] <- -2
+  scaled <- scaled[complete.cases(scaled), , drop = FALSE]
 
-# 场景 2: 按照你的需求，删除第三列后重新绘图
-# 只需要在这里处理一次数据，然后再次调用函数即可
-dat_sub <- dat[, -3]
+  annotation <- data.frame(group = group_list)
+  row.names(annotation) <- colnames(scaled)
+
+  grDevices::pdf(output_file, width = 10, height = 12)
+  pheatmap::pheatmap(
+    scaled,
+    show_colnames = TRUE,
+    show_rownames = FALSE,
+    annotation_col = annotation,
+    main = sprintf("Top %d variable genes", nrow(scaled))
+  )
+  grDevices::dev.off()
+
+  utils::write.csv(scaled, sub("\\.pdf$", ".csv", output_file))
+  invisible(scaled)
+}
+
+if (ncol(dat) != 6) {
+  stop(sprintf("脚本预设 6 个样本（两组各 3 个），实际得到 %d 个。", ncol(dat)))
+}
+
+group_list <- c(rep("paclitaxel", 3), rep("salinomycin", 3))
+plot_bio_heatmap(dat, group_list, output_file = "heatmap_all_samples.pdf")
+
+# 按原脚本示例去掉第 3 个样本后再绘图。
+dat_sub <- dat[, -3, drop = FALSE]
 group_sub <- group_list[-3]
-
-plot_bio_heatmap(dat_sub, group_sub)
-
-
+plot_bio_heatmap(
+  dat_sub,
+  group_sub,
+  output_file = "heatmap_without_sample_3.pdf"
+)
